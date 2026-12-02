@@ -1,6 +1,7 @@
 rules_version = '2';
 
-// Paste into Firebase console -> Firestore Database -> Rules, then Publish.
+// Deployed automatically by .github/workflows/deploy-rules.yml when this file changes on main
+// (or run that workflow by hand). Pasting into Firebase console -> Firestore Database -> Rules also works.
 // The GitHub Action scripts (sync.js, pga-setup.js) use the Admin SDK, which skips these rules.
 
 service cloud.firestore {

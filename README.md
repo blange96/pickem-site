@@ -95,7 +95,7 @@ Want to start one with your own crew? Here's how to set it up:
 2. **Update the config.** In `index.html`, paste your Firebase config and set the admin email (look for the `PASTE YOUR FIREBASE CONFIG HERE` comment). The admin email needs to match your Firestore security rules.
 3. **Host it.** Because it's a single static file, GitHub Pages, Firebase Hosting, or any other static host will work.
 4. **Add the repo secrets** under *Settings → Secrets and variables → Actions*:
-   - `FIREBASE_SERVICE_ACCOUNT`: the JSON key for a Firebase service account
+   - `FIREBASE_SERVICE_ACCOUNT`: the JSON key for a Firebase service account. Give it the **Firebase Rules Admin** role too, so the *Deploy Firestore rules* workflow can publish `firestore.rules` whenever it changes (also set your project id in `.firebaserc`).
    - `PGA_API_KEY`: the public pgatour.com site key (used by the weekly setup)
    - *(optional, for odds emails)* `SMTP_HOST`, `SMTP_PORT` (default 465), `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`. For Gmail, use `smtp.gmail.com` and an [app password](https://myaccount.google.com/apppasswords). Without these, the emails are skipped. You can also add an Actions **variable** `SITE_URL` to put a link to the site in the email.
 5. **Try a dry run.** Start both workflows by hand with the preview/dry options to make sure everything connects, then let the schedules take over.

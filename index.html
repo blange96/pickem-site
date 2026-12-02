@@ -650,8 +650,13 @@
             S.tab = "picks";
             setTimeout(() => scrollTo(0, 0), 0);
           } catch (e) {
+            // Keep the real Firestore error visible: a rules problem and a lost race
+            // both come back as permission-denied, anything else is worth seeing as-is.
+            console.error("Pick save failed:", e);
             S.err =
-              "Couldn’t save that pick. Someone may have just taken this golfer, or your current pick has already teed off.";
+              e.code === "permission-denied"
+                ? "Couldn’t save that pick. Someone may have just taken this golfer, or your current pick has already teed off. (code: permission-denied)"
+                : `Couldn’t save that pick: ${e.code || e.message}`;
           }
           render(true);
         },
