@@ -229,7 +229,12 @@ const posPhrase = (t, r) =>
 const andList = (a) =>
   a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a.at(-1)}`;
 
-/* Season standings like the app's: every league member, total points from every pick.
+/* A tournament's season: the year it starts in, unless the admin saved a "season" field on it.
+   Matches seasonOf() in index.html, so the email and the Standings tab always agree. */
+const seasonOf = (t) => String(t.season || t.date.slice(0, 4));
+
+/* Season standings like the app's: every league member, total points from every pick in `tours`
+   (buildResults passes only the tournament's own season, so points start fresh each year).
    skipTid leaves one tournament out (the "before this week" table). Tied totals share a rank. */
 function standings(users, tours, picks, skipTid) {
   const byId = new Map(tours.map((t) => [t.id, t]));
@@ -268,12 +273,14 @@ export function buildResults({ id, tours, picks, users, next }) {
   const top = Math.max(0, ...week.map((w) => w.pts));
   const winners = top > 0 ? week.filter((w) => w.pts === top) : [];
 
-  const before = standings(users, tours, picks, id),
-    after = standings(users, tours, picks, null);
+  const season = tours.filter((x) => seasonOf(x) === seasonOf(t));
+  const before = standings(users, season, picks, id),
+    after = standings(users, season, picks, null);
   const prev = new Map(before.map((r) => [r.uid, r]));
+  const opener = !before.some((r) => r.tot > 0); // first scored event of the season: nobody "moved"
   const table = after.map((r) => ({
     ...r,
-    prev: prev.get(r.uid)?.rank ?? r.rank,
+    prev: opener ? r.rank : (prev.get(r.uid)?.rank ?? r.rank),
     week: week.find((w) => w.uid === r.uid)?.pts || 0,
   }));
 

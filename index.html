@@ -309,6 +309,17 @@
       tr.sel td {
         background: #fbeaf1;
       }
+      .seasons {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .seasons select {
+        width: auto;
+        margin: 0;
+        padding: 6px 10px;
+      }
     </style>
   </head>
   <body>
@@ -361,6 +372,8 @@
       const S = {
         sp: { text: "", rows: null, bad: [], msg: "", err: "" },
         sched: [],
+        scheds: {},
+        season: null,
         modal: null,
         ps: { k: null, d: 1 },
         fs: { k: "odds", d: 1 },
@@ -458,6 +471,32 @@
       }
       const fmtPts = (x) => (x == null ? "—" : x.toFixed(2));
 
+      /* ---------- seasons ----------
+         A tournament belongs to the season of the year it starts in (t.date), unless the admin
+         saved a "season" field on it. Standings and the chart only count the season being viewed,
+         so points start fresh each year and older seasons stay viewable. Nothing is deleted. */
+      const seasonOf = (t) => String(t.season || t.date.slice(0, 4));
+      // The current season is the one the upcoming (or most recent) tournament belongs to,
+      // so it switches to 2027 once the first 2027 tournament is set up.
+      function curSeason() {
+        const t = S.tours.find((x) => !isOver(x)) || S.tours.at(-1);
+        return t ? seasonOf(t) : String(new Date(S.now).getFullYear());
+      }
+      const viewSeason = () => S.season || curSeason();
+      const seasonTours = (y) => S.tours.filter((t) => seasonOf(t) === y);
+      function seasonList() {
+        const ys = new Set(S.tours.map(seasonOf));
+        ys.add(curSeason());
+        return [...ys].sort((a, b) => b.localeCompare(a));
+      }
+      function seasonPicker() {
+        const ys = seasonList(),
+          v = viewSeason(),
+          c = curSeason();
+        if (ys.length < 2) return "";
+        return `<div class="seasons"><label for="season">Season</label><select id="season" onchange="A.season(this.value)">${ys.map((y) => `<option value="${y}" ${y === v ? "selected" : ""}>${y}${y === c ? " (current)" : ""}</option>`).join("")}</select></div>`;
+      }
+
       /* ---------- data ---------- */
       let unsub = [];
       function startData() {
@@ -501,6 +540,7 @@
                 docs.sort((a, b) => b.id.localeCompare(a.id))[0];
               S.sched = cur?.events || [];
               S.schedYear = cur?.id || y;
+              S.scheds = Object.fromEntries(docs.map((d) => [d.id, d.events || []]));
               render();
             },
             () => {},
@@ -537,6 +577,10 @@
         tab(t) {
           S.tab = t;
           S.msg = S.err = "";
+          render(true);
+        },
+        season(y) {
+          S.season = y === curSeason() ? null : y;
           render(true);
         },
         cur(id) {
@@ -843,9 +887,11 @@ ${S.err ? `<div class="err">${esc(S.err)}</div>` : ""}
       }
 
       function tourSelect() {
-        return S.tours.length
-          ? `<select onchange="A.cur(this.value)">${S.tours.map((t) => `<option value="${t.id}" ${t.id === S.cur ? "selected" : ""}>${esc(t.name)} (${t.date})</option>`).join("")}</select>`
-          : "";
+        if (!S.tours.length) return "";
+        const opt = (t) =>
+          `<option value="${t.id}" ${t.id === S.cur ? "selected" : ""}>${esc(t.name)} (${t.date})</option>`;
+        const ys = seasonList().filter((y) => seasonTours(y).length);
+        return `<select onchange="A.cur(this.value)">${ys.length < 2 ? S.tours.map(opt).join("") : ys.map((y) => `<optgroup label="${y} season">${seasonTours(y).map(opt).join("")}</optgroup>`).join("")}</select>`;
       }
 
       const lastN = (n) =>
@@ -1121,13 +1167,13 @@ ${S.err ? `<div class="err">${esc(S.err)}</div>` : ""}
         };
       }
       function standView() {
-        return boardHtml() + chartCard();
+        return seasonPicker() + boardHtml() + chartCard();
       }
       function chartCard() {
-        const tours = S.tours.filter((t) =>
+        const tours = seasonTours(viewSeason()).filter((t) =>
           S.picks.some((p) => p.tid === t.id),
         );
-        const us = S.users.map((u) => ({
+        const us = seasonUsers(viewSeason()).map((u) => ({
           uid: u.uid,
           name: u.name || "Player",
           vals: [],
@@ -1148,7 +1194,7 @@ ${S.err ? `<div class="err">${esc(S.err)}</div>` : ""}
         const legend = [...us].sort(
           (a, b) => b.total - a.total || a.name.localeCompare(b.name),
         );
-        return `<div class="card"><h3 style="margin-bottom:6px">Points over the season</h3>${lineChart(
+        return `<div class="card"><h3 style="margin-bottom:6px">Points over the ${esc(viewSeason())} season</h3>${lineChart(
           tours.map((t) => t.name),
           us,
           legend,
@@ -1216,19 +1262,39 @@ ${S.err ? `<div class="err">${esc(S.err)}</div>` : ""}
           .join("");
         return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Cumulative points by tournament">${g}${lines}</svg><div class="lg">${legend.map((s) => `<span><i style="background:${s.color}"></i>${E(s.name)}</span>`).join("")}</div>`;
       }
+      // Everyone counts in the current season. A past season lists only the people who made a pick in it,
+      // so someone who joined later doesn't show up with 0 points in a year they didn't play.
+      function seasonUsers(y) {
+        if (y === curSeason()) return S.users;
+        const ids = new Set(seasonTours(y).map((t) => t.id));
+        return S.users.filter((u) =>
+          S.picks.some((p) => p.uid === u.uid && ids.has(p.tid)),
+        );
+      }
       function boardHtml() {
-        const us = S.users.map((u) => ({
+        const y = viewSeason(),
+          past = y !== curSeason(),
+          byId = new Map(seasonTours(y).map((t) => [t.id, t]));
+        const us = seasonUsers(y).map((u) => ({
           uid: u.uid,
           name: u.name || "Player",
           tot: 0,
         }));
         S.picks.forEach((p) => {
-          const t = S.tours.find((x) => x.id === p.tid),
+          const t = byId.get(p.tid),
             u = us.find((x) => x.uid === p.uid);
           if (t && u) u.tot += pts(t, p) || 0;
         });
         us.sort((a, b) => b.tot - a.tot || a.name.localeCompare(b.name));
-        return `<div class="card" style="padding:10px 14px"><h2 style="margin-bottom:4px;font-size:18px">Season standings</h2>${us.length ? us.map((u, i) => `<div class="row c ${u.uid === S.user.uid ? "me" : ""}"><div class="rank">${i + 1}</div><div class="grow nm">${esc(u.name)}</div><div class="pts">${u.tot.toFixed(2)}</div></div>`).join("") : "<div class='mut'>Standings appear once everyone has signed up.</div>"}</div>`;
+        const top = us[0]?.tot || 0,
+          champs = past && top > 0 ? us.filter((u) => u.tot.toFixed(2) === top.toFixed(2)) : [];
+        const older = seasonList().find((x) => x < y && seasonTours(x).length);
+        const note = champs.length
+          ? `<div class="mut" style="margin-bottom:6px">🏆 Champion${champs.length > 1 ? "s" : ""}: ${champs.map((u) => esc(u.name)).join(", ")}</div>`
+          : !past && !(top > 0) && older
+            ? `<div class="mut" style="margin-bottom:6px">Points start fresh for ${esc(y)}. Pick ${esc(older)} from the Season menu to see last season.</div>`
+            : "";
+        return `<div class="card" style="padding:10px 14px"><h2 style="margin-bottom:4px;font-size:18px">${esc(y)} ${past ? "final standings" : "season standings"}</h2>${note}${us.length ? us.map((u, i) => `<div class="row c ${u.uid === S.user.uid ? "me" : ""}"><div class="rank">${i + 1}</div><div class="grow nm">${esc(u.name)}</div><div class="pts">${u.tot.toFixed(2)}</div></div>`).join("") : "<div class='mut'>Standings appear once everyone has signed up.</div>"}</div>`;
       }
       function cardHtml(t) {
         const rows = tourRows(t).sort(
@@ -1239,11 +1305,13 @@ ${S.err ? `<div class="err">${esc(S.err)}</div>` : ""}
         return `<h3>${esc(t.name)}</h3><div class="mut" style="margin-bottom:8px">${cap(t.type)} event · ${MULT[t.type] || 1}× multiplier</div><table>${rows.map(({ u, p, e, r, x }) => `<tr${u.uid === S.user.uid ? ' class="me"' : ""}><td class="nm">${esc(u.name || "Player")}</td>${p ? `<td>${esc(p.name)}</td><td class="n">${fmtOdds(e?.odds)}</td><td class="n mut">${r == null ? "" : r === 0 ? "CUT/WD" : "P" + r}</td><td class="n"><b>${fmtPts(x)}</b></td>` : `<td class="mut">Didn’t pick</td><td class="n mut">—</td><td class="n mut">—</td><td class="n"><b>0.0</b></td>`}</tr>`).join("")}</table>`;
       }
       function scheduleView() {
-        const used = new Set();
-        const rows = S.sched.map((ev) => {
+        const used = new Set(),
+          y = viewSeason(),
+          sched = S.scheds[y] || [];
+        const rows = sched.map((ev) => {
           const start = ev.start.slice(0, 10),
             end = ev.end.slice(0, 10),
-            sib = S.sched.filter((o) => o.start.slice(0, 10) === start).length;
+            sib = sched.filter((o) => o.start.slice(0, 10) === start).length;
           const c = S.tours
             .filter(
               (t) =>
@@ -1268,11 +1336,7 @@ ${S.err ? `<div class="err">${esc(S.err)}</div>` : ""}
           };
         });
         S.tours
-          .filter(
-            (t) =>
-              !used.has(t.id) &&
-              (!S.sched.length || t.date.startsWith(S.schedYear)),
-          )
+          .filter((t) => !used.has(t.id) && seasonOf(t) === y)
           .forEach((t) =>
             rows.push({
               start: t.date,
@@ -1285,8 +1349,9 @@ ${S.err ? `<div class="err">${esc(S.err)}</div>` : ""}
           (a, b) =>
             a.start.localeCompare(b.start) || a.name.localeCompare(b.name),
         );
-        if (!rows.length) return `<div class="card">No tournaments yet.</div>`;
-        return `<div class="card" style="overflow-x:auto"><h2 style="margin-bottom:6px;font-size:18px">${esc(S.schedYear || "")} Schedule</h2><table><tr class="mut"><td>Start</td><td>End</td><td>Tournament</td><td>Winner</td><td>Golfer</td><td class="n">Pts</td></tr>${rows
+        if (!rows.length)
+          return seasonPicker() + `<div class="card">No tournaments yet for ${esc(y)}.</div>`;
+        return seasonPicker() + `<div class="card" style="overflow-x:auto"><h2 style="margin-bottom:6px;font-size:18px">${esc(y)} Schedule</h2><table><tr class="mut"><td>Start</td><td>End</td><td>Tournament</td><td>Winner</td><td>Golfer</td><td class="n">Pts</td></tr>${rows
           .map(({ start, end, name, t, venue, label }) => {
             const over = t && isOver(t),
               w = over ? winnerOf(t) : null,

@@ -45,7 +45,7 @@ So a **+5000** longshot who finishes **5th** at a regular event earns `5000 ÷ 5
 
 - **Picks**: this week's field with odds and tee times, plus everyone's picks and live scores.
 - **Schedule**: the season's events, each marked as regular, signature, or major.
-- **Standings**: the season leaderboard and a points-over-time chart.
+- **Standings**: the season leaderboard and a points-over-time chart. Points start fresh each season (a tournament counts toward the year it starts in), and a **Season** menu shows past seasons' final standings, champion, and schedule with winners.
 - **Admin** (commissioner only): set up tournaments, import the schedule, update results, and clear picks if someone needs a do-over.
 
 ---
